@@ -4,10 +4,10 @@ How to build each element by hand in the Confluence editor. Menu names can diffe
 
 ## Page skeleton
 
-1. Info panel: summary
-2. Table of contents (long pages only)
-3. Headings (h2, h3) with the body content
-4. Tables for comparisons, status lozenges for state
+1. Info panel: summarize the page in one or two sentences.
+2. Add a table of contents when the page has more than four headings.
+3. The title is the only h1. Start the body with h2, then h3; do not repeat the title. Use plain words and one idea per paragraph.
+4. Use tables for comparisons and items with attributes, status lozenges for state, and two columns only for side-by-side content.
 5. Expand sections for long detail
 6. Final section: open questions or next steps
 
@@ -88,6 +88,8 @@ Use these shortcuts for fast entry. They apply while typing in the editor, not t
 ## Pasting as rich HTML
 
 Pasted Markdown often breaks tables and cell line breaks in Confluence. Paste clean semantic HTML instead; Confluence converts it into native headings, tables, clickable links, lists, and inline code, leaving only macros (panels, status lozenges, TOC, expand, layouts) to add in the editor.
+
+Include short editor steps for each native macro the page needs.
 
 ### HTML rules
 

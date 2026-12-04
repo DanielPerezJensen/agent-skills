@@ -2,9 +2,8 @@
 
 My portable skill collection: personal [Agent Skills](https://agentskills.io/specification) in `skills/` and pinned upstream packages in [`apm.yml`](apm.yml). Machine-specific and private packages belong in the machine's `~/.apm/apm.yml`.
 
-APM installs `drawio-skill` and `visual-explainer`. The Plannotator extras
-(`plannotator-compound`, `plannotator-setup-goal`, `plannotator-visual-explainer`)
-and the Skills CLI's `find-skills` are installed separately.
+The Plannotator extras (`plannotator-compound`, `plannotator-setup-goal`,
+`plannotator-visual-explainer`) and the Skills CLI's `find-skills` are installed separately.
 
 ## Skills
 
@@ -45,10 +44,8 @@ apm uninstall -g DanielPerezJensen/agent-skills
 
 ## Validate skills
 
-Every skill is validated in CI with [NVIDIA SkillEvaluator](https://github.com/NVIDIA/SkillEvaluator) Tier 1:
+The [validation workflow](.github/workflows/validate-skills.yml) runs [NVIDIA SkillEvaluator](https://github.com/NVIDIA/SkillEvaluator) Tier 1 on every bundled and optional skill. To check one skill locally:
 
 ```bash
-for dir in skills/*/ optional/*/; do
-  skillevaluator tier1 "$dir" --no-llm -o "/tmp/skillevaluator/$(basename "$dir")"
-done
+skillevaluator tier1 skills/review-pr --no-llm -o /tmp/skillevaluator/review-pr
 ```
