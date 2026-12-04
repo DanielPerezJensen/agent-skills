@@ -49,5 +49,5 @@ If a report exists at that path:
 3. Give new findings IDs after the prior maximum.
 
 Only the local report is written. Source edits, GitHub comments and publication
-need a separate request. `review-check` assesses received feedback.
+need a separate request. Use `pr-address-feedback` to assess received feedback.
 `review-followup` checks this saved report later.

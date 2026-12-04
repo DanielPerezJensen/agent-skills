@@ -3,3 +3,10 @@ version: 1.0.0
 description: Personal AI agent skills following the Agent Skills specification.
 author: Daniel Perez Jensen
 homepage: https://github.com/DanielPerezJensen/agent-skills
+dependencies:
+  apm:
+    - microsoft/apm/packages/apm-guide/.apm/skills/apm-usage#v0.39.4
+    - github/awesome-copilot/skills/docs-sync-audit#43a11657
+    - modem-dev/hunk/.agents/skills/hunk-review#v0.25.0
+    - getsentry/skills/skills/pr-writer#a582c51e
+    - github/awesome-copilot/skills/pr-address-feedback#43a11657

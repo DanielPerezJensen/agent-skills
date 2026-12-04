@@ -6,15 +6,21 @@ Personal AI agent skills following the [Agent Skills specification](https://agen
 
 | Skill | Purpose |
 | --- | --- |
-| [`apm-packages`](skills/apm-packages/SKILL.md) | Install, update, or remove agent skills and MCP servers with APM. |
 | [`confluence`](skills/confluence/SKILL.md) | Draft, restructure, style, or prepare Confluence pages for rich HTML copy-paste. |
-| [`doc-upkeep`](skills/doc-upkeep/SKILL.md) | Keep project documentation aligned with code changes and run drift audits. |
-| [`local-diff-review`](skills/local-diff-review/SKILL.md) | Open and update local diffs in Hunk inside Rex for review milestones. |
-| [`pr-title-desc`](skills/pr-title-desc/SKILL.md) | Draft or revise pull request titles and descriptions. |
-| [`review-check`](skills/review-check/SKILL.md) | Assess received PR review comments and draft factual replies. |
 | [`review-followup`](skills/review-followup/SKILL.md) | Verify whether findings from a saved PR review were raised and resolved. |
 | [`review-pr`](skills/review-pr/SKILL.md) | Review a GitHub pull request for correctness, security, and unnecessary complexity. |
 | [`system-diagram-workflow`](skills/system-diagram-workflow/SKILL.md) | Build source-grounded C4 architecture diagrams in draw.io with layout and visual QA. |
+
+The following skills come directly from upstream. [The manifest](apm.yml) pins
+their versions; use the upstream IDs in commands and agent instructions.
+
+| Former ID | Upstream skill |
+| --- | --- |
+| `apm-packages` | Microsoft [`apm-usage`](https://github.com/microsoft/apm/tree/v0.39.4/packages/apm-guide/.apm/skills/apm-usage) |
+| `doc-upkeep` | GitHub [`docs-sync-audit`](https://github.com/github/awesome-copilot/tree/43a11657/skills/docs-sync-audit) |
+| `local-diff-review` | Hunk [`hunk-review`](https://github.com/modem-dev/hunk/tree/v0.25.0/.agents/skills/hunk-review) |
+| `pr-title-desc` | Sentry [`pr-writer`](https://github.com/getsentry/skills/tree/a582c51e/skills/pr-writer) |
+| `review-check` | GitHub [`pr-address-feedback`](https://github.com/github/awesome-copilot/tree/43a11657/skills/pr-address-feedback) |
 
 ## Install with APM
 
