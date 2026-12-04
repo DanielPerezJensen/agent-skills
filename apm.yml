@@ -1,0 +1,43 @@
+name: agent-skills
+version: 1.0.0
+description: Personal AI agent skills following the Agent Skills specification.
+author: Daniel Perez Jensen
+homepage: https://github.com/DanielPerezJensen/agent-skills
+dependencies:
+  apm:
+    - microsoft/apm/packages/apm-guide/.apm/skills/apm-usage#v0.39.4
+    - github/awesome-copilot/skills/docs-sync-audit#43a11657
+    - modem-dev/hunk/.agents/skills/hunk-review#v0.25.0
+    - getsentry/skills/skills/pr-writer#a582c51e
+    - github/awesome-copilot/skills/pr-address-feedback#43a11657
+    - github/awesome-copilot/skills/refactor#43a11657
+    - wshobson/agents/plugins/python-development/skills/python-design-patterns#e66c24f2
+    - wshobson/agents/plugins/python-development/skills/python-resource-management#e66c24f2
+    - JetBrains/skills/kotlin-idiomatic-refactorer-spring-aware#3f53782d
+    - DietrichGebert/ponytail#v5.3.3
+    - git: mattpocock/skills
+      ref: v1.3.2
+      skills:
+        - diagnosing-bugs
+        - grill-me
+        - grilling
+        - handoff
+        - teach
+        - writing-for-agents
+    - git: obra/superpowers
+      ref: v7.0.2
+      skills:
+        - test-driven-development
+        - verification-before-completion
+        - writing-skills
+    - GoogleChrome/modern-web-guidance/skills/modern-web-guidance#v1.0.1
+    - github/gh-stack/skills/gh-stack#v0.3.0
+    - grafana/skills/skills/grafana-core/dashboarding#8fb72a52
+    - grafana/skills/skills/grafana-core/promql#8fb72a52
+    - tt-a1i/archify/archify#v3.2.0
+    - git: blader/humanizer
+      ref: v4.0.0
+      skills:
+        - humanizer
+    - Agents365-ai/drawio-skill/skills/drawio-skill#65504951
+    - nicobailon/visual-explainer/plugins/visual-explainer#9d5f880b

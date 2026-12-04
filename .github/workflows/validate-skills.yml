@@ -1,0 +1,31 @@
+name: Validate skills (Tier 1)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  tier1:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Install SkillEvaluator
+        run: uv tool install skillevaluator
+
+      - name: Run Tier 1 validation on every skill
+        run: |
+          status=0
+          for dir in skills/*/ optional/*/; do
+            [ -f "$dir/SKILL.md" ] || continue
+            name="$(basename "$dir")"
+            echo "::group::Tier 1: $name"
+            if ! skillevaluator tier1 "$dir" --no-llm -o "/tmp/skillevaluator/$name"; then
+              status=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$status"
