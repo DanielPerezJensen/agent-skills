@@ -24,22 +24,9 @@ This skill does not connect to Confluence. It has no scripts, no API calls, and 
 ## Workflow
 
 1. Ask the user for the page content, if not given. Ask for the goal: new page, restructure, restyle, or HTML copy-paste.
-2. Choose a structure with the [page skeleton](references/editor_patterns.md#page-skeleton).
-3. Map each part of the content to a native element. Use [editor_patterns.md](references/editor_patterns.md).
-4. Give the result in the output format below, or follow [Rich HTML for copy-paste](#rich-html-for-copy-paste) when the user wants paste-ready HTML.
-
-## Rich HTML for copy-paste
-
-Confluence's editor breaks raw Markdown tables and line breaks, but converts pasted rich HTML cleanly into native headings, tables, links, lists, and inline code.
-
-When the user asks to paste a page into Confluence, convert content or an edit plan to HTML, or put a Confluence page on the clipboard:
-
-1. Follow [Pasting as rich HTML](references/editor_patterns.md#pasting-as-rich-html) to write clean semantic HTML to a temporary `.html` file.
-2. Copy the HTML to the macOS clipboard as `public.html` (ask before overwriting the clipboard unless the user explicitly requested copying it).
-3. Always include the browser fallback in the reply with the exact `open <path>` command in a code block (for example: "If your browser does not accept the clipboard HTML directly, open the saved file in your browser instead: `open <path>`, then press Cmd+A, Cmd+C, and Cmd+V in Confluence.").
-4. List short editor steps for any native-only Confluence macros that HTML paste cannot create (panels, status lozenges, TOC, expand, layouts).
-
-When returning a regular edit plan, offer at the end to export the base page as rich HTML onto the clipboard.
+2. Use the [page skeleton and editor patterns](references/editor_patterns.md#page-skeleton) to choose the structure and native elements.
+3. For paste-ready HTML, follow [Pasting as rich HTML](references/editor_patterns.md#pasting-as-rich-html) for the file, clipboard, browser fallback, and native macros. Ask before overwriting the clipboard unless the user explicitly requested a copy.
+4. Otherwise, return the edit plan and final text below. Offer to copy the base page as rich HTML.
 
 ## Output format
 
@@ -55,17 +42,6 @@ Return two parts.
 **2. Final text.** The full page text in reading order, with markers such as `[INFO PANEL: Summary]` and `[STATUS: DONE (green)]` where an element goes. The user can read it as a check against the plan.
 
 Keep steps short. Group steps that need the same element. Put the highest-impact changes first.
-
-## Style guide
-
-- Start with an info panel that has a one or two sentence summary.
-- Add a table of contents for pages with more than four headings.
-- Use status lozenges for state. Use note, warning, and tip panels for callouts.
-- Use tables for comparisons and lists of items with attributes.
-- Use expand sections for long detail the reader may skip.
-- Use two-column layouts only for side-by-side content.
-- Use headings in order (h1 once, then h2, h3). Do not repeat the page title as the first heading.
-- Keep one idea per paragraph. Use plain words.
 
 ## If the user pastes storage XML or HTML
 

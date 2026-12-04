@@ -31,13 +31,13 @@ For new architecture or a change to the system boundary, nodes, or relationships
 4. **Sketch.** For each draw.io page, write a text sketch: elements by position, frames, arrows with their labels, legend, and notes.
    Done when the user has approved the sketch for that page.
 
-5. **Build.** Load `drawio-skill` and read its `references/xml-authoring.md`. Resolve `DRAWIO_SKILL` to the base directory of that loaded skill. Hand-place the approved sketch on a planned grid, styled per [DRAWIO-STYLE.md](references/DRAWIO-STYLE.md). Use automatic layout only above about 15 nodes. For an existing file, save a backup outside the commit, edit only the pages in scope, and preserve the user's other text and layout.
+5. **Build.** Locate the `drawio-skill` package installed with this bundle (on OpenCode, normally `~/.config/opencode/skills/drawio-skill`). Set `drawio_skill` to that directory. Use its `references/xml-authoring.md` for XML and the **Export invariants** section of its `SKILL.md` for the desktop CLI path and export settings. Hand-place the approved sketch on a planned grid, styled per [DRAWIO-STYLE.md](references/DRAWIO-STYLE.md). Use automatic layout only above about 15 nodes. For an existing file, save a backup outside the commit, edit only the pages in scope, and preserve the user's other text and layout.
    Done when the page is green (step 6).
 
 6. **QA to green.** Validate the file and inspect each changed page:
-   - `python3 "$DRAWIO_SKILL/scripts/validate.py" FILE --score`: 0 errors. Score 0, or each remaining crossing is approved by the user and drawn with `jumpStyle=arc`.
+   - `python3 "$drawio_skill/scripts/validate.py" FILE --score`: 0 errors. Score 0, or each remaining crossing is approved by the user and drawn with `jumpStyle=arc`.
    - `uv run scripts/layout_qa.py FILE --page N` (from this skill's directory): 0 errors, or each finding is checked in the PNG and dismissed with a reason.
-   - Export the page with `drawio -x -f png --page-index N --width 2000 -b 10`, read the PNG, and pass every item in [VISUAL-QA.md](references/VISUAL-QA.md).
+   - Use the resolved CLI to export the same page: `drawio -x -f png --page-index N --width 2000 -b 10 -o PAGE.png FILE`. Use a separate temporary PNG for each page (N starts at 1). Read it against [VISUAL-QA.md](references/VISUAL-QA.md).
 
    Fix findings with [LAYOUT-FIXES.md](references/LAYOUT-FIXES.md), then run all three checks again.
    Done when the page is green.
@@ -45,5 +45,5 @@ For new architecture or a change to the system boundary, nodes, or relationships
 7. **Text.** Use `humanizer` in embedded mode on changed titles, labels, and notes. Preserve system names, protocols, and approved wording. If the text changes, repeat step 6 for the affected pages.
    Done when every page is green after the edits.
 
-8. **Handoff.** Deliver the editable `.drawio` file. Include exports only when requested. For a requested editable PNG export, use `-e -s 2` and run `python3 "$DRAWIO_SKILL/scripts/repair_png.py"` with the PNG path. Keep QA images and backups out of the commit. Commit only when requested, on the branch named by the user.
+8. **Handoff.** Deliver the editable `.drawio` file. Include exports only when requested. For an editable PNG, follow the **Final editable PNG** commands in the package's **Export invariants**, including the repair step. Keep QA images and backups out of the commit. Commit only when requested, on the branch named by the user.
    Done when the user has the requested files, the QA result per changed page, and the backup path if one was made.
