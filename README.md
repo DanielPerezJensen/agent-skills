@@ -10,6 +10,7 @@ and the Skills CLI's `find-skills` are installed separately.
 
 | Skill | Purpose |
 | --- | --- |
+| [`mutation-review`](skills/mutation-review/SKILL.md) | Run local deterministic mutation testing on changed business logic in a disposable scratch copy. |
 | [`review-followup`](skills/review-followup/SKILL.md) | Verify whether findings from a saved PR review were raised and resolved. |
 | [`review-pr`](skills/review-pr/SKILL.md) | Review a GitHub pull request for correctness, security, and unnecessary complexity. |
 | [`system-diagram-workflow`](skills/system-diagram-workflow/SKILL.md) | Build source-grounded C4 architecture diagrams in draw.io with layout and visual QA. |

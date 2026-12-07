@@ -1,0 +1,305 @@
+#!/usr/bin/env python3
+"""Automated tests for mutation-review helper scripts."""
+
+from __future__ import annotations
+
+import os
+import signal
+import subprocess
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS_DIR = REPO_ROOT / "skills" / "mutation-review" / "scripts"
+SNAPSHOT_SCRIPT = SCRIPTS_DIR / "scratch_snapshot.py"
+PYTHON_RUNNER = SCRIPTS_DIR / "run_python.sh"
+TS_RUNNER = SCRIPTS_DIR / "run_ts_jest.sh"
+KOTLIN_RUNNER = SCRIPTS_DIR / "run_kotlin_maven.sh"
+
+
+def init_sample_repo(repo: Path) -> None:
+    repo.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=repo, check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True)
+
+
+class ScratchSnapshotTests(unittest.TestCase):
+    def test_snapshot_fidelity_exclusions_and_rebased_symlinks(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="mutation-test-") as tmp:
+            tmp_path = Path(tmp)
+            repo = tmp_path / "repo"
+            outside = tmp_path / "outside.txt"
+            outside.write_text("secret-outside", encoding="utf-8")
+
+            init_sample_repo(repo)
+            (repo / "tracked.txt").write_text("v1", encoding="utf-8")
+            (repo / "staged.txt").write_text("s1", encoding="utf-8")
+            (repo / "deleted.txt").write_text("gone", encoding="utf-8")
+            (repo / ".env").write_text("API_KEY=secret", encoding="utf-8")
+            (repo / ".env.local").write_text("DB_PASS=secret", encoding="utf-8")
+            (repo / "cert.pem").write_text("PEM", encoding="utf-8")
+            (repo / "mutants").mkdir()
+            (repo / "mutants" / "keep.txt").write_text("preexisting", encoding="utf-8")
+            (repo / "pgdata").mkdir()
+            (repo / "pgdata" / "data.bin").write_text("db", encoding="utf-8")
+            (repo / ".venv" / "bin").mkdir(parents=True)
+            (repo / ".venv" / "bin" / "python").write_text("fake", encoding="utf-8")
+            nested = repo / "apps" / "(authenticated)" / "[id]"
+            nested.mkdir(parents=True)
+            (nested / "page.ts").write_text("export const x = 1;\n", encoding="utf-8")
+
+            subprocess.run(
+                ["git", "add", "tracked.txt", "staged.txt", "deleted.txt", "apps"],
+                cwd=repo,
+                check=True,
+            )
+            subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=repo, check=True)
+
+            # Unstaged edit, staged edit, deletion, untracked file, relative/absolute/escaping symlinks
+            (repo / "tracked.txt").write_text("v2-unstaged", encoding="utf-8")
+            (repo / "staged.txt").write_text("s2-staged", encoding="utf-8")
+            subprocess.run(["git", "add", "staged.txt"], cwd=repo, check=True)
+            (repo / "deleted.txt").unlink()
+            (repo / "new_untracked.txt").write_text("hello", encoding="utf-8")
+            os.symlink("tracked.txt", repo / "safe_link.txt")
+            os.symlink(str((repo / "tracked.txt").resolve()), repo / "abs_inrepo_link.txt")
+            os.symlink(str(outside), repo / "escape_link.txt")
+            os.symlink(".venv/bin/python", repo / "venv_link")
+
+            snap_path = Path(
+                subprocess.check_output(
+                    ["python3", "-B", str(SNAPSHOT_SCRIPT), "snapshot", str(repo)],
+                    text=True,
+                ).strip()
+            )
+            try:
+                self.assertEqual((snap_path / "tracked.txt").read_text(encoding="utf-8"), "v2-unstaged")
+                self.assertEqual((snap_path / "staged.txt").read_text(encoding="utf-8"), "s2-staged")
+                self.assertFalse((snap_path / "deleted.txt").exists())
+                self.assertEqual((snap_path / "new_untracked.txt").read_text(encoding="utf-8"), "hello")
+                self.assertTrue((snap_path / "apps" / "(authenticated)" / "[id]" / "page.ts").is_file())
+                self.assertTrue((snap_path / "safe_link.txt").is_symlink())
+
+                # Absolute in-repo symlink must be rebased inside scratch; writing via it must NOT touch source.
+                rebased = snap_path / "abs_inrepo_link.txt"
+                self.assertTrue(rebased.is_symlink())
+                self.assertTrue(rebased.resolve().is_relative_to(snap_path.resolve()))
+                rebased.write_text("mutated-in-scratch", encoding="utf-8")
+                self.assertEqual((repo / "tracked.txt").read_text(encoding="utf-8"), "v2-unstaged")
+
+                self.assertFalse((snap_path / "escape_link.txt").exists())
+                self.assertFalse((snap_path / "venv_link").exists())
+                self.assertFalse((snap_path / ".env").exists())
+                self.assertFalse((snap_path / ".env.local").exists())
+                self.assertFalse((snap_path / "cert.pem").exists())
+                self.assertFalse((snap_path / "mutants").exists())
+                self.assertFalse((snap_path / "pgdata").exists())
+                self.assertFalse((snap_path / ".venv").exists())
+                self.assertFalse((snap_path / ".git").exists())
+            finally:
+                subprocess.run(["rm", "-rf", str(snap_path)], check=True)
+
+    def test_rejects_scratch_inside_source_repo(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="mutation-tmpdir-") as tmp:
+            repo = Path(tmp) / "repo"
+            init_sample_repo(repo)
+            (repo / "a.txt").write_text("ok", encoding="utf-8")
+            subprocess.run(["git", "add", "a.txt"], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=repo, check=True)
+
+            env = os.environ.copy()
+            env["MUTATION_TMPDIR"] = str(repo / "nested-tmp")
+            proc = subprocess.run(
+                ["python3", "-B", str(SNAPSHOT_SCRIPT), "snapshot", str(repo)],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("must be outside source repo", proc.stderr)
+            self.assertFalse((repo / "nested-tmp").exists())
+
+    def test_option_order_before_and_after_source(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="mutation-opt-") as tmp:
+            repo = Path(tmp) / "repo"
+            init_sample_repo(repo)
+            (repo / "a.txt").write_text("ok", encoding="utf-8")
+            subprocess.run(["git", "add", "a.txt"], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=repo, check=True)
+
+            rc1 = subprocess.run(
+                ["python3", "-B", str(SNAPSHOT_SCRIPT), "run", "--timeout", "10", str(repo), "--", "true"],
+                check=False,
+            ).returncode
+            rc2 = subprocess.run(
+                ["python3", "-B", str(SNAPSHOT_SCRIPT), "run", str(repo), "--timeout", "10", "--", "true"],
+                check=False,
+            ).returncode
+            self.assertEqual(rc1, 0)
+            self.assertEqual(rc2, 0)
+
+    def test_sigint_timeout_and_orphan_worker_cleanup(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="mutation-sig-") as tmp:
+            tmp_path = Path(tmp)
+            repo = tmp_path / "repo"
+            init_sample_repo(repo)
+            (repo / "a.txt").write_text("ok", encoding="utf-8")
+            (repo / "mutants").mkdir()
+            (repo / "mutants" / "keep.txt").write_text("source-preserved", encoding="utf-8")
+            subprocess.run(["git", "add", "a.txt"], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=repo, check=True)
+
+            # SIGINT test
+            marker = tmp_path / "scratch_sig.txt"
+            worker_pid_file = tmp_path / "worker.pid"
+            proc = subprocess.Popen(
+                [
+                    "python3",
+                    "-B",
+                    str(SNAPSHOT_SCRIPT),
+                    "run",
+                    str(repo),
+                    "--timeout",
+                    "30",
+                    "--",
+                    "sh",
+                    "-c",
+                    f'echo "$MUTATION_SCRATCH_DIR" > "{marker}"; sleep 30 & echo $! > "{worker_pid_file}"; wait',
+                ],
+            )
+            for _ in range(50):
+                if worker_pid_file.exists() and worker_pid_file.read_text(encoding="utf-8").strip():
+                    break
+                time.sleep(0.05)
+            scratch_dir = Path(marker.read_text(encoding="utf-8").strip())
+            worker_pid = int(worker_pid_file.read_text(encoding="utf-8").strip())
+            self.assertTrue(scratch_dir.exists())
+            proc.send_signal(signal.SIGINT)
+            rc = proc.wait(timeout=5)
+            self.assertEqual(rc, 130)
+            self.assertFalse(scratch_dir.exists())
+            self.assertTrue((repo / "mutants" / "keep.txt").exists())
+            with self.assertRaises(ProcessLookupError):
+                os.kill(worker_pid, 0)
+
+            # Timeout test
+            marker_to = tmp_path / "scratch_to.txt"
+            rc_to = subprocess.run(
+                [
+                    "python3",
+                    "-B",
+                    str(SNAPSHOT_SCRIPT),
+                    "run",
+                    str(repo),
+                    "--timeout",
+                    "1",
+                    "--",
+                    "sh",
+                    "-c",
+                    f'echo "$MUTATION_SCRATCH_DIR" > "{marker_to}"; sleep 30',
+                ],
+                stderr=subprocess.DEVNULL,
+                check=False,
+            ).returncode
+            self.assertEqual(rc_to, 124)
+            scratch_to = Path(marker_to.read_text(encoding="utf-8").strip())
+            self.assertFalse(scratch_to.exists())
+            self.assertTrue((repo / "mutants" / "keep.txt").exists())
+
+            # Leader exits while background child worker is still running -> process group must be terminated.
+            orphan_pid_file = tmp_path / "orphan.pid"
+            rc_orphan = subprocess.run(
+                [
+                    "python3",
+                    "-B",
+                    str(SNAPSHOT_SCRIPT),
+                    "run",
+                    str(repo),
+                    "--timeout",
+                    "10",
+                    "--",
+                    "sh",
+                    "-c",
+                    f'sleep 30 >/dev/null 2>&1 & echo $! > "{orphan_pid_file}"; exit 0',
+                ],
+                check=False,
+            ).returncode
+            self.assertEqual(rc_orphan, 0)
+            orphan_pid = int(orphan_pid_file.read_text(encoding="utf-8").strip())
+            time.sleep(0.2)
+            with self.assertRaises(ProcessLookupError):
+                os.kill(orphan_pid, 0)
+
+    def test_runner_safety_guards(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="mutation-guard-") as tmp:
+            repo = Path(tmp) / "repo"
+            init_sample_repo(repo)
+            (repo / "a.txt").write_text("ok", encoding="utf-8")
+            subprocess.run(["git", "add", "a.txt"], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=repo, check=True)
+
+            # Kotlin runner refuses Maven -f redirect flag
+            proc_k = subprocess.run(
+                ["bash", str(KOTLIN_RUNNER), str(repo), "FooKt", "FooTest", "--", "-f", "/tmp/pom.xml"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc_k.returncode, 2)
+            self.assertIn("refusing Maven option", proc_k.stderr)
+
+            # Python runner refuses absolute target path
+            proc_p = subprocess.run(
+                ["bash", str(PYTHON_RUNNER), str(repo), "/etc/passwd", "tests/test_a.py"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(proc_p.returncode, 0)
+            self.assertIn("must be a relative path", proc_p.stderr)
+
+            # TypeScript runner refuses absolute app path
+            proc_t = subprocess.run(
+                ["bash", str(TS_RUNNER), str(repo), "/tmp", "src/a.ts", "src/a.spec.ts"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(proc_t.returncode, 0)
+            self.assertIn("must be a relative path", proc_t.stderr)
+
+            # Multi-target validation: second CSV entry escaping scratch or empty entry rejected
+            proc_p2 = subprocess.run(
+                ["bash", str(PYTHON_RUNNER), str(repo), "a.txt,../escape.py", "a.txt"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(proc_p2.returncode, 0)
+            self.assertIn("escapes scratch", proc_p2.stderr)
+
+            proc_t2 = subprocess.run(
+                ["bash", str(TS_RUNNER), str(repo), ".", "a.txt,", "a.txt"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(proc_t2.returncode, 0)
+            self.assertIn("empty path entry", proc_t2.stderr)
+
+            proc_k2 = subprocess.run(
+                ["bash", str(KOTLIN_RUNNER), str(repo), "FooKt,", "FooTest"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(proc_k2.returncode, 0)
+            self.assertIn("empty entries", proc_k2.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
