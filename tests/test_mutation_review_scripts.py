@@ -262,11 +262,27 @@ class ScratchSnapshotTests(unittest.TestCase):
             self.assertNotEqual(proc_p.returncode, 0)
             self.assertIn("must be a relative path", proc_p.stderr)
 
+            # Provide a minimal stub Stryker installation under a temp HOME so
+            # argument validation tests do not depend on machine-global tooling.
+            fake_home = Path(tmp) / "fake-home"
+            stryker_nm = fake_home / ".local" / "share" / "mutation-tools" / "stryker" / "node_modules"
+            (stryker_nm / ".bin").mkdir(parents=True)
+            (stryker_nm / ".bin" / "stryker").write_text("#!/bin/sh\n", encoding="utf-8")
+            for pkg in ("core", "jest-runner"):
+                pkg_dir = stryker_nm / "@stryker-mutator" / pkg
+                pkg_dir.mkdir(parents=True)
+                (pkg_dir / "package.json").write_text(
+                    f'{{"name": "@stryker-mutator/{pkg}", "version": "10.1.1"}}\n',
+                    encoding="utf-8",
+                )
+            ts_env = {**os.environ, "HOME": str(fake_home)}
+
             # TypeScript runner refuses absolute app path
             proc_t = subprocess.run(
                 ["bash", str(TS_RUNNER), str(repo), "/tmp", "src/a.ts", "src/a.spec.ts"],
                 capture_output=True,
                 text=True,
+                env=ts_env,
                 check=False,
             )
             self.assertNotEqual(proc_t.returncode, 0)
@@ -286,6 +302,7 @@ class ScratchSnapshotTests(unittest.TestCase):
                 ["bash", str(TS_RUNNER), str(repo), ".", "a.txt,", "a.txt"],
                 capture_output=True,
                 text=True,
+                env=ts_env,
                 check=False,
             )
             self.assertNotEqual(proc_t2.returncode, 0)

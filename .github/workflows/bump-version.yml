@@ -1,0 +1,55 @@
+name: Bump catalog version
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: bump-version-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  bump-version:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          fetch-depth: 0
+
+      - name: Fetch base branch
+        run: git fetch origin "${{ github.base_ref }}"
+
+      - name: Compute required version bump
+        id: plan
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          python3 .github/scripts/versioning.py plan \
+            --base "origin/${{ github.base_ref }}" \
+            --head HEAD \
+            --title "$PR_TITLE" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Update apm.yml via signed GitHub API commit
+        if: steps.plan.outputs.needs_update == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_VERSION: ${{ steps.plan.outputs.target_version }}
+          REASON: ${{ steps.plan.outputs.reason }}
+        run: |
+          python3 .github/scripts/versioning.py apply --version "$TARGET_VERSION"
+          FILE_SHA=$(gh api "repos/${{ github.repository }}/contents/apm.yml?ref=${{ github.head_ref }}" --jq .sha)
+          CONTENT_B64=$(base64 < apm.yml | tr -d '\n')
+          gh api --method PUT "repos/${{ github.repository }}/contents/apm.yml" \
+            -f message="chore(release): bump version to ${TARGET_VERSION}" \
+            -f content="${CONTENT_B64}" \
+            -f sha="${FILE_SHA}" \
+            -f branch="${{ github.head_ref }}"
+          echo "Bumped apm.yml to ${TARGET_VERSION} (${REASON})"
