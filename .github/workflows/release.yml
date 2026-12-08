@@ -1,0 +1,37 @@
+name: Release catalog version
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Tag and publish release when apm.yml version is new
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(python3 .github/scripts/versioning.py read)
+          TAG="v${VERSION}"
+          MAJOR="v${VERSION%%.*}"
+
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            echo "Tag ${TAG} already exists; skipping release."
+            exit 0
+          fi
+
+          gh release create "${TAG}" \
+            --target "${GITHUB_SHA}" \
+            --title "${TAG}" \
+            --generate-notes
+
+          git push --force origin "${GITHUB_SHA}:refs/tags/${MAJOR}"
+          echo "Published ${TAG} and updated floating tag ${MAJOR}."
