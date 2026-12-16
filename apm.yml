@@ -14,7 +14,11 @@ dependencies:
     - wshobson/agents/plugins/python-development/skills/python-design-patterns#e66c24f2
     - wshobson/agents/plugins/python-development/skills/python-resource-management#e66c24f2
     - JetBrains/skills/kotlin-idiomatic-refactorer-spring-aware#3f53782d
-    - DietrichGebert/ponytail#v5.3.3
+    - git: DietrichGebert/ponytail
+      ref: v5.3.3
+      skills:
+        - ponytail
+        - ponytail-review
     - git: mattpocock/skills
       ref: v1.3.2
       skills:
@@ -24,12 +28,6 @@ dependencies:
         - handoff
         - teach
         - writing-for-agents
-    - git: obra/superpowers
-      ref: v7.0.2
-      skills:
-        - test-driven-development
-        - verification-before-completion
-        - writing-skills
     - GoogleChrome/modern-web-guidance/skills/modern-web-guidance#v1.0.1
     - github/gh-stack/skills/gh-stack#v0.3.0
     - grafana/skills/skills/grafana-core/dashboarding#8fb72a52
