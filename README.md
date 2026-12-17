@@ -1,6 +1,9 @@
 # agent-skills
 
-My portable skill collection: personal [Agent Skills](https://agentskills.io/specification) in `skills/` and pinned upstream packages in [`apm.yml`](apm.yml). Machine-specific and private packages belong in the machine's `~/.apm/apm.yml`.
+This repository has two layers. Install the skills on their own, or use my OpenCode setup with them.
+
+* **Portable skills.** [`skills/`](skills/) contains my [Agent Skills](https://agentskills.io/specification). [`apm.yml`](apm.yml) pins the upstream packages. Keep private and machine-specific dependencies in `~/.apm/apm.yml`.
+* **OpenCode workflow.** [`opencode/`](opencode/) contains my agents, instructions and `/orchestrate` command. The [dotfiles installer](https://github.com/DanielPerezJensen/dotfiles) links these files from the installed bundle. Installing skills alone leaves your agent definitions in place.
 
 The Plannotator extras (`plannotator-compound`, `plannotator-setup-goal`,
 `plannotator-visual-explainer`) and the Skills CLI's `find-skills` are installed separately.
@@ -19,29 +22,29 @@ The Plannotator extras (`plannotator-compound`, `plannotator-setup-goal`,
 Install [APM](https://github.com/microsoft/apm), then install the collection globally for OpenCode. APM resolves the upstream packages from this bundle's `dependencies.apm` list:
 
 ```bash
-apm install -g --target opencode DanielPerezJensen/agent-skills#v1.0.0
+apm install -g --target opencode DanielPerezJensen/agent-skills#v3.1.0
 ```
 
 To install a personal skill directly instead of the full bundle:
 
 ```bash
-apm install -g --target opencode 'DanielPerezJensen/agent-skills/skills/<name>#v1.0.0'
+apm install -g --target opencode 'DanielPerezJensen/agent-skills/skills/<name>#v3.1.0'
 ```
 
-The [offline Confluence formatter](optional/confluence/SKILL.md) is optional.
-It prepares rich HTML for manual paste; it does not connect to a Confluence site.
-To add it separately:
-
-```bash
-apm install -g --target opencode DanielPerezJensen/agent-skills/optional/confluence#v1.0.0
-```
-
-Update or remove later:
+If you installed the full OpenCode setup, remove or restore its links before uninstalling the bundle. Otherwise they will point to missing files.
 
 ```bash
 apm update -g
 apm uninstall -g DanielPerezJensen/agent-skills
 ```
+
+## OpenCode workflow
+
+Run `./install.sh --apply` in the [dotfiles checkout](https://github.com/DanielPerezJensen/dotfiles). It installs a specific release and links the OpenCode files from that same release. Dotfiles supplies the runtime settings, including the Plannotator plugin. Check [model choices](opencode/docs/model-choices.md) for the GitHub Copilot models the agents use.
+
+Start in [Plan](opencode/agent/plan.md) to agree on scope and acceptance checks. In Plannotator, approve with [Orchestrator](opencode/agent/orchestrator.md) selected to start work. Choose **No switch** to stay in Plan and run [`/orchestrate`](opencode/commands/orchestrate.md) later. Orchestrator assigns independent work to [workers](opencode/agent/), checks the combined result and requests review when needed.
+
+Edit the [personal instructions](opencode/instructions/AGENTS.md) and [OpenCode rules](opencode/AGENTS.md) here. APM can replace the installed files on update. We keep the command in OpenCode's own format because APM 0.40.3 strips `agent: orchestrator` when it converts a prompt to a command.
 
 ## Validate skills
 
