@@ -44,6 +44,8 @@ Run `./install.sh --apply` in the [dotfiles checkout](https://github.com/DanielP
 
 Start in [Plan](opencode/agent/plan.md) to agree on scope and acceptance checks. In Plannotator, approve with [Orchestrator](opencode/agent/orchestrator.md) selected to start work. Choose **No switch** to stay in Plan and run [`/orchestrate`](opencode/commands/orchestrate.md) later. Orchestrator assigns independent work to [workers](opencode/agent/), checks the combined result and requests review when needed.
 
+Plan consults [pstack](https://github.com/cursor/plugins/tree/main/pstack) for decision history (`why`), affected consumers (`blast-radius`) and interface design (`architect`). Orchestrator reads individual playbooks from `poteto-mode` for non-trivial changes. APM ships the playbooks together. Keep all four pins in `apm.yml` on the same revision. The OpenCode agents retain control of delegation, approval and publishing.
+
 Edit the [personal instructions](opencode/instructions/AGENTS.md) and [OpenCode rules](opencode/AGENTS.md) here. APM can replace the installed files on update. We keep the command in OpenCode's own format because APM 0.40.3 strips `agent: orchestrator` when it converts a prompt to a command.
 
 ## Validate skills

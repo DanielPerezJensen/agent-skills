@@ -5,6 +5,10 @@ author: Daniel Perez Jensen
 homepage: https://github.com/DanielPerezJensen/agent-skills
 dependencies:
   apm:
+    - cursor/plugins/pstack/skills/why#21fd23b108e61ccfbc99f48a07a3168dbec8e052
+    - cursor/plugins/pstack/skills/blast-radius#21fd23b108e61ccfbc99f48a07a3168dbec8e052
+    - cursor/plugins/pstack/skills/architect#21fd23b108e61ccfbc99f48a07a3168dbec8e052
+    - cursor/plugins/pstack/skills/poteto-mode#21fd23b108e61ccfbc99f48a07a3168dbec8e052
     - microsoft/apm/packages/apm-guide/.apm/skills/apm-usage#v0.39.4
     - github/awesome-copilot/skills/docs-sync-audit#43a11657
     - modem-dev/hunk/.agents/skills/hunk-review#v0.25.0
