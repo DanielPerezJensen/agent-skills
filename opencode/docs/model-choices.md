@@ -1,27 +1,56 @@
 # Agent model choices
 
-## Current setup — 2026-12-01
+## Current setup — 2026-12-17
 
-All model IDs in this table use the `github-copilot` provider.
+All model IDs use `github-copilot`. [Dotfiles](https://github.com/DanielPerezJensen/dotfiles/blob/main/opencode/opencode.json)
+sets Build, General, Explore and the title model. The other choices live in
+[the agent definitions](../agent/).
 
 | Agent | Model | Variant | When to use it |
 |---|---|---|---|
-| build | gemini-4-neon | medium | Default owner for an ordinary ticket, from investigation through verification. |
+| build | gpt-6.3-astra | medium | Trial for ordinary tickets, from investigation through verification. |
 | plan | gemini-4-neon | high | Agree scope and acceptance checks. Use explore or oracle when needed. |
 | orchestrator | gemini-4-neon | high | Execute an approved plan. Delegate when separate context helps or parallel work saves time. Own integration, verification, escalation, and the decision to request review. |
-| explore | gemini-4-hydrogen | low | Locate evidence for a bounded question without editing. |
-| small | claude-haiku-5.5 | low | Make a mechanical change with an objective check. |
+| explore | gemini-4-hydrogen | medium | Locate evidence for a bounded question without editing. |
+| small | claude-haiku-5.5 | medium | Make a mechanical change with an objective check. |
 | medium | gemini-4-neon | medium | Own a delegated outcome that needs investigation or coordinated edits. |
-| hard | gemini-4-neon | high | Implement a difficult change or investigate an ambiguous failure. |
-| oracle | gpt-6.2-astra | high | Advise the parent on a specific unresolved decision. Plan and orchestrator can consult it directly; workers report blockers to their parent. |
+| hard | gpt-6.3-astra | high | Implement a difficult change or investigate an ambiguous failure. |
+| oracle | gpt-6.3-astra | xhigh | Advise the parent on a specific unresolved decision. Plan and orchestrator can consult it directly; workers report blockers to their parent. |
 | reviewer | gpt-6.2-sol | high | Independently review a supplied diff before Hunk when requested, for complex or unattended changes, or when checks leave a correctness question. Report findings; the implementation owner fixes them. |
-| general | gemini-4-neon | medium | Built-in general-purpose subagent. |
+| general | gpt-6.2-sol | medium | Built-in general-purpose subagent. |
 | explain | gemini-4-hydrogen | medium | Explain concepts without edits or shell commands. |
 | title | claude-haiku-5.5 | default | Generate session titles (configured with `small_model`). |
 
-Sol high is the review choice, not a change to the medium worker. To compare
-builders, replay the same tickets on Neon medium and Sol in OpenCode. Hold the
-reviewer fixed and compare accepted patches, human corrections, time, and cost.
+### December decisions
+
+- [Artificial Analysis](https://artificialanalysis.ai/models/comparisons/gpt-6-3-astra-vs-gemini-4-neon)
+  measured 44.8% for Astra medium and 36.9% for Neon medium on FrontierCode-AA
+  2.0. At high effort, the scores were closer (45.0% and 43.3%), but Astra
+  finished the benchmark suite's average task faster (3.9 vs 11.5 minutes).
+  That supports a Build trial and the switch to Astra high for Hard.
+- [GitHub charges the same token rates](https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing)
+  for Astra 6.2 and 6.3. Reserve `xhigh` for Oracle's unresolved questions;
+  extra reasoning can still consume more credits.
+- [OpenAI recommends Sol medium](https://developers.openai.com/api/docs/guides/model-selection)
+  for everyday workflows. Use it for General. Keep the Medium worker on Neon.
+- Moving from low to medium improved FrontierCode-AA 2.0 scores for both
+  [Hydrogen](https://artificialanalysis.ai/models/comparisons/gemini-4-neon-vs-gemini-4-hydrogen)
+  and [Haiku](https://artificialanalysis.ai/models/comparisons/claude-haiku-5-5-vs-gpt-6-luna).
+  Check whether Explore misses fewer references and Small needs fewer retries.
+  The benchmark measures coding, so it gives only indirect evidence for search.
+
+### One-week Build trial
+
+Keep the global `model` on Neon during the trial. [OpenCode stores the session
+model separately](https://opencode.ai/docs/agents/#model), so check the selected
+model and effort before each run. Replay 15–20 representative tickets from the
+same starting revisions with Astra medium and Neon medium. Keep Reviewer on
+Sol high and use the same acceptance checks for each pair.
+
+Compare first-pass correctness and human corrections first, then elapsed time
+and Copilot credits per accepted change. If Astra improves quality at acceptable
+cost, promote it to the global default. Otherwise restore Build to Neon medium
+in dotfiles. Benchmark costs alone cannot predict the local credit bill.
 
 ## November 20 migration snapshot
 
