@@ -1,7 +1,7 @@
 ---
 description: Handles ambiguous debugging, architectural trade-offs, and difficult cross-cutting changes needing sustained judgment.
 mode: subagent
-model: github-copilot/gemini-4-neon
+model: github-copilot/gpt-6.3-astra
 variant: high
 permission:
   task: deny
