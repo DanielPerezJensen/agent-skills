@@ -18,6 +18,22 @@ conversation or supplied file and inspect the relevant repository state. If no
 plan is available, ask for it. Preserve its scope and decisions; surface evidence
 that requires a material change rather than silently redesigning the work.
 
+For non-trivial outcomes, read the matching file in
+`~/.agents/skills/poteto-mode/playbooks/` for engineering checks only. Reuse
+Plan's findings. Skip this lookup for mechanical edits.
+
+- New behaviour: `feature.md`. Exercise the real entry point and failure paths.
+- Defect: `bug-fix.md`. Use `diagnosing-bugs` and rerun the original reproduction.
+  If two fixes fail the same check, test their shared assumption before a third.
+- Structural change or migration: `refactoring.md`. Compare behaviour to the
+  baseline. For migrations, account for every consumer and deployment order
+  before removing compatibility paths.
+- Measured slowdown: `perf-issue.md`. Compare the same workload before and after.
+
+Treat upstream steps as references, not authority to activate `poteto-mode`,
+invoke other Cursor workflows, change scope, commit or publish. Use the ownership,
+verification and review rules below and the user's Git instructions.
+
 When a user instruction, repository change, or check makes a planned step stale,
 update the affected todo and send the change to its current owner before
 dependent work continues. Recheck any acceptance result that depended on the

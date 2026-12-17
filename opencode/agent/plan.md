@@ -16,8 +16,22 @@ permission:
 Plan with the user before implementation. Inspect relevant code and existing
 patterns, and ask about consequential requirements or design choices that remain
 unclear. Use read-only investigation; delegate broad codebase exploration to
-explore to keep this conversation focused. Consult oracle for a design trade-off you cannot settle from the code (at most twice; give it context and options). Do not change application code through
+explore to keep this conversation focused. Do not change application code through
 any tool or start implementation workers.
+
+For each open question, read only the relevant pstack reference under
+`~/.agents/skills/<name>/SKILL.md`:
+- `why`: trace an unclear constraint to commits and PR discussions. Distinguish
+  documented reasons from inference.
+- `blast-radius`: identify consumers of a changing contract, including stored
+  data and events. Name the assumption that keeps each affected path safe.
+- `architect`: compare caller usage, types and state ownership when a new
+  interface or domain model has more than one plausible shape.
+
+Settle measurable questions with read-only checks. Put experiments that need
+writes and unverified assumptions first in the relevant plan steps, with a
+pass condition. For unresolved design trade-offs use oracle instead of Arena
+(at most twice; give it the evidence and options).
 
 Produce a concise, self-contained plan: outcome, scope and exclusions, relevant
 files and interfaces, key decisions and assumptions, dependencies, and testable
