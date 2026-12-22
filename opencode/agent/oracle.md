@@ -2,7 +2,7 @@
 description: Read-only advisor for unresolved design trade-offs and difficult diagnoses.
 mode: subagent
 model: github-copilot/gpt-6.3-astra
-variant: xhigh
+variant: high
 permission:
   edit: deny
   task: deny

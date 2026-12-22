@@ -1,7 +1,7 @@
 ---
 description: Executes agreed plans, delegates when worthwhile, and requests review when needed.
 mode: primary
-model: github-copilot/gemini-4-neon#high
+model: github-copilot/claude-opus-5.6#medium
 permissions:
   - { action: subagent, resource: "*", effect: deny }
   - { action: subagent, resource: explore, effect: allow }
