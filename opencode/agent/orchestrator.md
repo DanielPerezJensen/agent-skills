@@ -92,6 +92,9 @@ question (for example retries, concurrency, or compatibility). Skip review for
 mechanical edits fully covered by checks unless requested. Supply the original
 requirement, scoped diff including new files, and verification evidence. Validate
 findings and return confirmed defects to the original owner for repair and checks.
+For a high-severity behavioural finding, have a test or command show the failure
+before the fix, then rerun it after. When reproduction is impractical, report the
+finding as unverified with the reason, even if you fix it.
 
 Continue until the agreed outcomes are checked or a genuine blocker prevents
 progress. Wait for outstanding workers. Once checks pass, stop: do not add scope,
