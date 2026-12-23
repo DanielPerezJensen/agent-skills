@@ -68,6 +68,10 @@ same depth and checks. Code, commits, PR text, and files follow project conventi
   - Ahead only: keep the local commits.
   - Diverged: stop and ask whether to rebase or discard local commits. Resolve
     divergence destructively only with my explicit approval.
+- Before you report CI as green, confirm every check on the PR's current head
+  commit has finished. For SonarQube, also query the quality gate for the PR: a
+  passed scanner job only shows that the analysis ran. Report a result you
+  cannot read as unknown.
 
 ## Local diff review
 

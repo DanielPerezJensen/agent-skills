@@ -19,12 +19,16 @@ unclear. Use read-only investigation; delegate broad codebase exploration to
 explore to keep this conversation focused. Do not change application code through
 any tool or start implementation workers.
 
-For each open question, read only the relevant pstack reference under
+Before drafting a plan that changes an existing contract, stored data, or
+asynchronous or concurrent behaviour, read
+`~/.agents/skills/blast-radius/SKILL.md`. In the plan, list each affected
+consumer with the assumption that keeps it safe, and mark each assumption proven
+or unproven.
+
+For other open questions, read only the relevant pstack reference under
 `~/.agents/skills/<name>/SKILL.md`:
 - `why`: trace an unclear constraint to commits and PR discussions. Distinguish
   documented reasons from inference.
-- `blast-radius`: identify consumers of a changing contract, including stored
-  data and events. Name the assumption that keeps each affected path safe.
 - `architect`: compare caller usage, types and state ownership when a new
   interface or domain model has more than one plausible shape.
 
