@@ -63,7 +63,7 @@ for arg in ${EXTRA_MVN_ARGS[@]+"${EXTRA_MVN_ARGS[@]}"}; do
         -Dmaven.repo.local=*|-Dspring.profiles.active=*|-Duser.timezone=*|-Drevision=*|-Dsha1=*|-Dchangelist=*) ;;
         *)
             echo "ERROR: refusing Maven option outside the allowlist: $arg" >&2
-            echo "Allowed: -o -q -B -e -X -P<profile> and -D for maven.repo.local, spring.profiles.active, user.timezone, revision, sha1, changelist" >&2
+            echo "See the Kotlin / Maven section of references/runners.md for the accepted arguments." >&2
             exit 2
             ;;
     esac

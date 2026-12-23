@@ -4,7 +4,7 @@
 Snapshots staged edits, unstaged edits, and untracked non-ignored files while
 honoring deletions. Excludes dotenv files, private keys and keystores, virtual
 environments, node_modules, database volumes, build outputs, and .git internals.
-Builds may need certificates (*.crt, *.cer) and registry config (.npmrc), so
+Builds may need certificates (*.crt, *.cer) and package registry config, so
 those are copied. Optionally runs a command inside the scratch copy with deadline
 and process-group cleanup covering snapshot creation and execution.
 
@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Mapping
 from pathlib import Path
 
 DEFAULT_TIMEOUT_SECONDS = 300
@@ -105,21 +106,14 @@ def validate_dest_outside_source(source_root: Path, candidate: Path) -> Path:
     return resolved_dst
 
 
-def scrubbed_environment() -> dict[str, str]:
-    """Copy the environment without credentials, so mutated code cannot use them."""
-    keep = {name.strip() for name in os.environ.get(KEEP_ENV_VAR, "").split(",")}
-    removed = sorted(
+def credential_names(env: Mapping[str, str]) -> list[str]:
+    """Names of credential variables that mutated code must not receive."""
+    keep = {name.strip() for name in env.get(KEEP_ENV_VAR, "").split(",")}
+    return sorted(
         name
-        for name, value in os.environ.items()
+        for name, value in env.items()
         if name not in keep and (CREDENTIAL_NAME.search(name) or CREDENTIAL_URL.search(value))
     )
-    if removed:
-        print(
-            f"mutation-scratch: removed credential-like variables: {', '.join(removed)} "
-            f"(set {KEEP_ENV_VAR} to keep)",
-            file=sys.stderr,
-        )
-    return {name: value for name, value in os.environ.items() if name not in removed}
 
 
 def list_snapshot_files(source_root: Path, deadline: float | None = None) -> list[Path]:
@@ -313,7 +307,16 @@ def run_in_scratch(
     prev_int = signal.signal(signal.SIGINT, handle_signal)
     prev_term = signal.signal(signal.SIGTERM, handle_signal)
 
-    env = scrubbed_environment()
+    removed = credential_names(os.environ)
+    if removed:
+        print(
+            f"mutation-scratch: removed credential-like variables: {', '.join(removed)} "
+            f"(set {KEEP_ENV_VAR} to keep)",
+            file=sys.stderr,
+        )
+    env = os.environ.copy()
+    for name in removed:
+        del env[name]
     env["MUTATION_SCRATCH_DIR"] = str(scratch_dir)
     env["MUTATION_SOURCE_REPO"] = str(source_root.resolve())
 
