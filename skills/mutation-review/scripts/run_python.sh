@@ -131,21 +131,31 @@ has_tool_mutmut = (
 )
 
 if has_tool_mutmut:
+    try:
+        import tomllib
+    except ModuleNotFoundError:
+        raise SystemExit("ERROR: python3 must be 3.11 or newer to merge [tool.mutmut] settings")
     text = pyproject.read_text(encoding="utf-8")
-    new_block = (
-        "[tool.mutmut]\n"
-        f"source_paths = {json.dumps(source_list)}\n"
-        f"only_mutate = {json.dumps(target_list)}\n"
-        f"pytest_add_cli_args_test_selection = {json.dumps(test_list)}\n"
-        "mutants_dir = \"mutants\"\n"
+    settings = tomllib.loads(text)["tool"]["mutmut"]
+    # mutmut appends the deprecated tests_dir to the test selection.
+    settings.pop("tests_dir", None)
+    settings.update(
+        source_paths=source_list,
+        only_mutate=target_list,
+        pytest_add_cli_args_test_selection=test_list,
+        mutants_dir="mutants",
+    )
+    # mutmut settings are flat scalars and lists, which JSON and TOML write the same way.
+    new_block = "[tool.mutmut]\n" + "".join(
+        f"{key} = {json.dumps(value, ensure_ascii=False)}\n" for key, value in settings.items()
     )
     updated, count = re.subn(
         r"(?ms)^\s*\[tool\.mutmut\]\s*$.*?(?=^\s*\[|\Z)",
-        new_block,
+        lambda _match: new_block,
         text,
         count=1,
     )
-    if count != 1:
+    if count != 1 or tomllib.loads(updated)["tool"]["mutmut"] != settings:
         raise SystemExit("ERROR: failed to update [tool.mutmut] in scratch pyproject.toml")
     pyproject.write_text(updated, encoding="utf-8")
 else:
@@ -154,12 +164,15 @@ else:
     if setup_cfg.is_file():
         parser.read(setup_cfg, encoding="utf-8")
     # mutmut/configuration.py splits list options in setup.cfg on newlines.
-    parser["mutmut"] = {
+    if not parser.has_section("mutmut"):
+        parser.add_section("mutmut")
+    parser.remove_option("mutmut", "tests_dir")
+    parser["mutmut"].update({
         "source_paths": "\n".join(source_list),
         "only_mutate": "\n".join(target_list),
         "pytest_add_cli_args_test_selection": "\n".join(test_list),
         "mutants_dir": "mutants",
-    }
+    })
     with setup_cfg.open("w", encoding="utf-8") as fh:
         parser.write(fh)
 PY

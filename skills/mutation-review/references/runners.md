@@ -5,6 +5,11 @@ All runners execute inside a disposable scratch copy via
 symlinks are rebased strictly inside scratch, and `MUTATION_TMPDIR` must
 resolve outside the source repository.
 
+Scratch protects the checkout, but it is not a sandbox: commands can still use
+the network and read files in your home directory. The helper removes environment
+variables that look like credentials and prints their names. If a build needs one
+(for example, a private registry token), pass it with `MUTATION_KEEP_ENV=NAME[,NAME]`.
+
 ## Prerequisites
 
 - **Python:** `uv` with project dependencies cached (`mutmut==3.10.0` is resolved via `uv run --with mutmut==3.10.0`).
@@ -30,7 +35,7 @@ bash scripts/run_python.sh <source-repo> <target-py-files> <test-files> [--timeo
 
 - `<target-py-files>` and `<test-files>` accept a single relative path or a comma-separated list for a subdomain.
 - Runs baseline `pytest` against unmodified project config first.
-- Updates only `[mutmut]` in scratch `setup.cfg` (newline-separated lists, preserving `[tool:pytest]`) or replaces `[tool.mutmut]` in scratch `pyproject.toml`.
+- Sets the source, target, test, and output options in scratch `[tool.mutmut]` (`pyproject.toml`, needs `python3` 3.11+) or `[mutmut]` (`setup.cfg`). Keeps other settings, such as `also_copy`.
 - Rejects absolute/escaping paths and marks zero-result or failed `mutmut results` as `INCONCLUSIVE`.
 
 ### 2. TypeScript / Jest (`scripts/run_ts_jest.sh`)
@@ -53,7 +58,8 @@ bash scripts/run_kotlin_maven.sh <source-repo> <target-classes> <target-tests> [
 - `<target-classes>` and `<target-tests>` accept a single class name or a comma-separated list for a subdomain.
 
 - Injects `org.pitest:pitest-maven:1.30.2` + `org.pitest:pitest-junit5-plugin:1.2.3` into the XML tree of scratch `pom.xml` only.
-- Rejects Maven options (`-f`, `--settings`, etc.) that redirect the build outside scratch, and forwards safe extra flags to both baseline and PITest.
+- Accepts only these extra Maven arguments, for both baseline and PITest: `-o`, `-q`, `-B`, `-e`, `-X`, `-P<profile>`, and `-D` for `maven.repo.local`, `spring.profiles.active`, `user.timezone`, `revision`, `sha1`, `changelist`.
+- Fails the baseline when the Surefire reports show no executed tests.
 - Passes `-Dmaven.gitcommitid.skip=true`, `-Djacoco.skip=true`, `<parseSurefireConfig>false</parseSurefireConfig>`, and `-XX:+EnableDynamicAgentLoading`.
 - Labels surviving `VoidMethodCallMutator` calls to `kotlin/jvm/internal/Intrinsics::checkNotNullExpressionValue` and `checkNotNullParameter` as `SYNTHETIC_NOISE`; explicit `!!` (`Intrinsics::checkNotNull`) stays a real survivor.
 
@@ -64,5 +70,6 @@ bash scripts/run_kotlin_maven.sh <source-repo> <target-classes> <target-tests> [
 | `Pinned StrykerJS 10.1.1 installation invalid` | External Stryker folder missing or wrong version | Run the one-time `npm --prefix ~/.local/share/mutation-tools/stryker install --save-exact ...` command above. |
 | `PITest` generates 0 mutations on a Kotlin file | Top-level Kotlin file compiled as `*Kt` class | Pass `com.example.FileNameKt` as `<target-classes>`. |
 | `MINION_DIED` / `EOFException` in PITest | Heavy concurrent CPU contention with other builds | Re-run sequentially with 1 worker (`--timeout 300`). |
+| Build fails with an authentication error | The helper removed a credential variable | Pass its name in `MUTATION_KEEP_ENV`. |
 | `mutmut produced zero mutant results` | Wrong `--source-paths` or target contains only module-level wiring | Pass `--source-paths` matching the package root, or skip wiring-only files. |
 | Unsupported Vitest/Bun repo | Root config includes cluster or e2e setup | Report `unsupported` and do not run an unfiltered test runner. |

@@ -223,10 +223,11 @@ def known_route(edge, by_id):
 
 
 def check_page(index, diagram):
+    """Return [(is_error, message)] for one page."""
     name = diagram.get("name", f"page {index}")
     root = diagram.find("mxGraphModel/root")
     if root is None:
-        return [f"page {index} '{name}': no mxGraphModel"]
+        return [(True, f"page {index} '{name}': no mxGraphModel")]
     cells = [c for c in root.iter("mxCell") if c.get("id") not in (None, "0", "1")]
     by_id = {c.get("id"): c for c in cells}
     parents_of = {}
@@ -250,7 +251,7 @@ def check_page(index, diagram):
             continue
         boxes[cid] = (box, cid in containers or "container=1" in style or "umlFrame" in style or "swimlane" in style)
         for msg in fit_findings(c, box, style):
-            findings.append(f"page {index} '{name}': {msg} [{cid}]")
+            findings.append((True, f"page {index} '{name}': {msg} [{cid}]"))
     routes = {c.get("id"): known_route(c, by_id) for c in cells if c.get("edge") == "1"}
     for cid, box, approx in labels:
         tag = " (approx)" if approx else ""
@@ -260,19 +261,19 @@ def check_page(index, diagram):
                 inter = not (box[0] + box[2] <= b[0] or b[0] + b[2] <= box[0] or box[1] + box[3] <= b[1] or b[1] + b[3] <= box[1])
                 inside = b[0] <= box[0] and box[0] + box[2] <= b[0] + b[2] and b[1] <= box[1] and box[1] + box[3] <= b[1] + b[3]
                 if inter and not inside:
-                    findings.append(f"page {index} '{name}': label-straddles-frame{tag}: label of {edge_id} crosses frame {bid}")
+                    findings.append((True, f"page {index} '{name}': label-straddles-frame{tag}: label of {edge_id} crosses frame {bid}"))
             elif not (box[0] + box[2] <= b[0] or b[0] + b[2] <= box[0] or box[1] + box[3] <= b[1] or b[1] + b[3] <= box[1]):
-                findings.append(f"page {index} '{name}': label-over-box{tag}: label of {edge_id} overlaps {bid}")
+                findings.append((True, f"page {index} '{name}': label-over-box{tag}: label of {edge_id} overlaps {bid}"))
         for oid, obox, _ in labels:
             if oid <= edge_id:
                 continue
             if not (box[0] + box[2] <= obox[0] or obox[0] + obox[2] <= box[0] or box[1] + box[3] <= obox[1] or obox[1] + obox[3] <= box[1]):
-                findings.append(f"page {index} '{name}': label-over-label{tag}: {edge_id} and {oid}")
+                findings.append((True, f"page {index} '{name}': label-over-label{tag}: {edge_id} and {oid}"))
         for rid, route in routes.items():
             if rid == edge_id or not route:
                 continue
             if any(seg_hits_box(p, q, box) for p, q in zip(route, route[1:])):
-                findings.append(f"page {index} '{name}': label-over-edge{tag}: label of {edge_id} sits on {rid}")
+                findings.append((False, f"page {index} '{name}': label-over-edge{tag}: label of {edge_id} sits on {rid}"))
     return findings
 
 
@@ -288,10 +289,10 @@ def main():
         if args.page and i != args.page:
             continue
         findings += check_page(i, page)
-    for f in findings:
-        print(f)
-    errors = [f for f in findings if "label-over-edge" not in f]
-    print(f"{len(errors)} error(s), {len(findings) - len(errors)} warning(s)")
+    for _, message in findings:
+        print(message)
+    errors = sum(is_error for is_error, _ in findings)
+    print(f"{errors} error(s), {len(findings) - errors} warning(s)")
     sys.exit(1 if errors else 0)
 
 
