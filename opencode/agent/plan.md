@@ -1,7 +1,7 @@
 ---
 description: Explores requirements and prepares an agreed, verifiable plan for the orchestrator.
 mode: primary
-model: github-copilot/gemini-4-neon
+model: github-copilot/claude-opus-5.6
 variant: high
 permission:
   task:

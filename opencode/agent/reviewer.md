@@ -1,7 +1,7 @@
 ---
 description: Reviews a supplied diff for correctness and regressions without changing code.
 mode: subagent
-model: github-copilot/gpt-6.2-sol#high
+model: github-copilot/gpt-6.3-astra#high
 permissions:
   - { action: edit, resource: "*", effect: deny }
   - { action: shell, resource: "*", effect: deny }

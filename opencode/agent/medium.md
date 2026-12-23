@@ -1,7 +1,7 @@
 ---
 description: Handles clear outcomes requiring investigation and coordinated multi-file implementation or debugging.
 mode: subagent
-model: github-copilot/gemini-4-neon
+model: github-copilot/claude-opus-5.6
 variant: medium
 permission:
   task: deny
