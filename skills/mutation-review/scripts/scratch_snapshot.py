@@ -2,10 +2,15 @@
 """Create a disposable scratch copy of a repository's reviewed state.
 
 Snapshots staged edits, unstaged edits, and untracked non-ignored files while
-honoring deletions. Excludes dotenv files, keys/certs, virtual environments,
-node_modules, database volumes, build outputs, and .git internals. Optionally
-runs a command inside the scratch copy with deadline and process-group cleanup
-covering snapshot creation and execution.
+honoring deletions. Excludes dotenv files, private keys and keystores, virtual
+environments, node_modules, database volumes, build outputs, and .git internals.
+Builds may need certificates (*.crt, *.cer) and registry config (.npmrc), so
+those are copied. Optionally runs a command inside the scratch copy with deadline
+and process-group cleanup covering snapshot creation and execution.
+
+Commands do not inherit environment variables that look like credentials. List
+names in MUTATION_KEEP_ENV (comma-separated) to pass them through. The scratch
+copy is not a sandbox: commands can still read files such as ~/.aws.
 """
 
 from __future__ import annotations
@@ -13,6 +18,7 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -60,7 +66,23 @@ EXCLUDED_FILE_PATTERNS = (
     "*.key",
     "*.p12",
     "*.pfx",
+    "*.p8",
+    "*.ppk",
+    "*.jks",
+    "*.keystore",
+    "id_rsa",
+    "id_dsa",
+    "id_ecdsa",
+    "id_ed25519",
 )
+
+KEEP_ENV_VAR = "MUTATION_KEEP_ENV"
+CREDENTIAL_NAME = re.compile(
+    r"PASSWORD|PASSWD|PASSPHRASE|CREDENTIAL|SECRET"
+    r"|TOKENS?(_|$)|(^|_)(API)?KEYS?(_|$)|(^|_)(AUTH|PASS|PAT)(_|$)|_PWD$",
+    re.IGNORECASE,
+)
+CREDENTIAL_URL = re.compile(r"://[^/\s@]*:[^/\s@]+@")
 
 
 def is_excluded(rel_path: Path) -> bool:
@@ -83,16 +105,37 @@ def validate_dest_outside_source(source_root: Path, candidate: Path) -> Path:
     return resolved_dst
 
 
-def list_snapshot_files(source_root: Path) -> list[Path]:
+def scrubbed_environment() -> dict[str, str]:
+    """Copy the environment without credentials, so mutated code cannot use them."""
+    keep = {name.strip() for name in os.environ.get(KEEP_ENV_VAR, "").split(",")}
+    removed = sorted(
+        name
+        for name, value in os.environ.items()
+        if name not in keep and (CREDENTIAL_NAME.search(name) or CREDENTIAL_URL.search(value))
+    )
+    if removed:
+        print(
+            f"mutation-scratch: removed credential-like variables: {', '.join(removed)} "
+            f"(set {KEEP_ENV_VAR} to keep)",
+            file=sys.stderr,
+        )
+    return {name: value for name, value in os.environ.items() if name not in removed}
+
+
+def list_snapshot_files(source_root: Path, deadline: float | None = None) -> list[Path]:
     resolved_root = source_root.resolve()
     git_dir = source_root / ".git"
     if git_dir.exists():
-        proc = subprocess.run(
-            ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-            cwd=source_root,
-            capture_output=True,
-            check=True,
-        )
+        try:
+            proc = subprocess.run(
+                ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+                cwd=source_root,
+                capture_output=True,
+                check=True,
+                timeout=None if deadline is None else max(deadline - time.monotonic(), 0),
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise TimeoutError("deadline exceeded while listing files") from exc
         raw_entries = [p for p in proc.stdout.split(b"\x00") if p]
         files: list[Path] = []
         seen: set[Path] = set()
@@ -150,6 +193,8 @@ def allocate_scratch_dir(source_root: Path, dest_root: Path | None = None) -> Pa
 
     validated = validate_dest_outside_source(resolved_src, dest_root)
     validated.mkdir(parents=True, exist_ok=True)
+    if any(validated.iterdir()):
+        raise ValueError(f"snapshot destination {validated} must be empty")
     return validated
 
 
@@ -161,7 +206,7 @@ def populate_snapshot(
     resolved_src = source_root.resolve()
     resolved_dst = dest_root.resolve()
 
-    for rel in list_snapshot_files(resolved_src):
+    for rel in list_snapshot_files(resolved_src, deadline):
         if deadline is not None and time.monotonic() >= deadline:
             raise TimeoutError("deadline exceeded during scratch snapshot copy")
         src = resolved_src / rel
@@ -268,7 +313,7 @@ def run_in_scratch(
     prev_int = signal.signal(signal.SIGINT, handle_signal)
     prev_term = signal.signal(signal.SIGTERM, handle_signal)
 
-    env = os.environ.copy()
+    env = scrubbed_environment()
     env["MUTATION_SCRATCH_DIR"] = str(scratch_dir)
     env["MUTATION_SOURCE_REPO"] = str(source_root.resolve())
 

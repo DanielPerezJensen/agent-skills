@@ -3,11 +3,13 @@
 
 from __future__ import annotations
 
+import configparser
 import os
 import signal
 import subprocess
 import tempfile
 import time
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -24,6 +26,15 @@ def init_sample_repo(repo: Path) -> None:
     subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
     subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=repo, check=True)
     subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True)
+
+
+def write_stub(tmp_path: Path, name: str, body: str) -> Path:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    stub = bin_dir / name
+    stub.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+    stub.chmod(0o755)
+    return bin_dir
 
 
 class ScratchSnapshotTests(unittest.TestCase):
@@ -233,6 +244,146 @@ class ScratchSnapshotTests(unittest.TestCase):
             time.sleep(0.2)
             with self.assertRaises(ProcessLookupError):
                 os.kill(orphan_pid, 0)
+
+    def test_private_keys_excluded_and_certificates_copied(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="mutation-keys-") as tmp:
+            repo = Path(tmp) / "repo"
+            dest = Path(tmp) / "dest"
+            init_sample_repo(repo)
+            for name in ("id_rsa", "id_ed25519", "store.jks", "ca.crt", ".npmrc"):
+                (repo / name).write_text("x", encoding="utf-8")
+            subprocess.run(["git", "add", "id_rsa", "ca.crt"], cwd=repo, check=True)
+            command = ["python3", "-B", str(SNAPSHOT_SCRIPT), "snapshot", str(repo), "--dest", str(dest)]
+
+            subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+            self.assertEqual({p.name for p in dest.iterdir()}, {"ca.crt", ".npmrc"})
+
+            # A second run must not overwrite the existing files.
+            (dest / "ca.crt").write_text("keep", encoding="utf-8")
+            again = subprocess.run(command, capture_output=True, text=True, check=False)
+            self.assertNotEqual(again.returncode, 0)
+            self.assertIn("must be empty", again.stderr)
+            self.assertEqual((dest / "ca.crt").read_text(encoding="utf-8"), "keep")
+
+    def test_credential_variables_removed_unless_kept(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="mutation-env-") as tmp:
+            repo = Path(tmp) / "repo"
+            init_sample_repo(repo)
+            env = {
+                "PATH": os.environ["PATH"],
+                "HOME": tmp,
+                "JAVA_HOME": "/jdk",
+                "TOKENIZERS_PARALLELISM": "false",
+                "AWS_ACCESS_KEY_ID": "canary-value",
+                "GITHUB_TOKEN": "canary-value",
+                "PGPASSWORD": "canary-value",
+                "DATABASE_URL": "postgres://user:canary-value@host/db",
+                "NODE_AUTH_TOKEN": "needed",
+                "MUTATION_KEEP_ENV": "NODE_AUTH_TOKEN",
+            }
+            proc = subprocess.run(
+                ["python3", "-B", str(SNAPSHOT_SCRIPT), "run", str(repo), "--", "env"],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            names = {line.split("=", 1)[0] for line in proc.stdout.splitlines()}
+            self.assertLessEqual({"HOME", "JAVA_HOME", "TOKENIZERS_PARALLELISM", "NODE_AUTH_TOKEN"}, names)
+            self.assertFalse({"AWS_ACCESS_KEY_ID", "GITHUB_TOKEN", "PGPASSWORD", "DATABASE_URL"} & names)
+            self.assertIn("GITHUB_TOKEN", proc.stderr)
+            self.assertNotIn("canary-value", proc.stdout + proc.stderr)
+
+    def test_file_listing_honors_deadline(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="mutation-slow-git-") as tmp:
+            repo = Path(tmp) / "repo"
+            init_sample_repo(repo)
+            stub = write_stub(Path(tmp), "git", "exec sleep 30")
+            start = time.monotonic()
+            proc = subprocess.run(
+                ["python3", "-B", str(SNAPSHOT_SCRIPT), "run", str(repo), "--timeout", "1", "--", "true"],
+                env={**os.environ, "PATH": f"{stub}:{os.environ['PATH']}"},
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 124)
+            self.assertLess(time.monotonic() - start, 10)
+
+    def test_kotlin_runner_rejects_arguments_outside_allowlist(self) -> None:
+        for arg in ("-f/tmp/pom.xml", "-s/tmp/settings.xml", "-DskipTests", "-Dtest=Other", "deploy", "-P"):
+            with self.subTest(arg=arg):
+                proc = subprocess.run(
+                    ["bash", str(KOTLIN_RUNNER), "/unused", "FooKt", "FooTest", "--", "-o", arg],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(proc.returncode, 2)
+                self.assertIn("refusing Maven option", proc.stderr)
+
+    def test_kotlin_baseline_requires_executed_tests(self) -> None:
+        report = (
+            "mkdir -p target/surefire-reports; "
+            "echo '<testsuite tests=\"2\" skipped=\"{skipped}\"/>' > target/surefire-reports/TEST-Foo.xml"
+        )
+        for body, ran in (("exit 0", False), (report.format(skipped=2), False), (report.format(skipped=1), True)):
+            with self.subTest(body=body), tempfile.TemporaryDirectory(prefix="mutation-mvn-") as tmp:
+                repo = Path(tmp) / "repo"
+                init_sample_repo(repo)
+                (repo / "pom.xml").write_text("<project/>", encoding="utf-8")
+                stub = write_stub(Path(tmp), "mvn", body)
+                proc = subprocess.run(
+                    ["bash", str(KOTLIN_RUNNER), str(repo), "FooKt", "FooTest", "--", "-Pci"],
+                    env={**os.environ, "PATH": f"{stub}:{os.environ['PATH']}"},
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual("baseline ran no tests" in proc.stderr, not ran, proc.stderr)
+                self.assertEqual("=== 2. PITest" in proc.stdout, ran, proc.stdout)
+
+    def run_python_runner_with_config(self, name: str, content: str) -> str:
+        """Return the config file as mutmut would see it."""
+        with tempfile.TemporaryDirectory(prefix="mutation-cfg-") as tmp:
+            repo = Path(tmp) / "repo"
+            init_sample_repo(repo)
+            (repo / name).write_text(content, encoding="utf-8")
+            (repo / "a.py").write_text("x = 1\n", encoding="utf-8")
+            captured = Path(tmp) / "captured"
+            stub = write_stub(Path(tmp), "uv", f'cp {name} "{captured}"')
+            subprocess.run(
+                ["bash", str(PYTHON_RUNNER), str(repo), "a.py", "a.py"],
+                env={**os.environ, "PATH": f"{stub}:{os.environ['PATH']}"},
+                capture_output=True,
+                check=False,
+            )
+            return captured.read_text(encoding="utf-8")
+
+    def test_python_runner_keeps_mutmut_settings_in_pyproject(self) -> None:
+        text = self.run_python_runner_with_config(
+            "pyproject.toml",
+            '[tool.mutmut]\nalso_copy = [\n  "fixtures",\n]\ndo_not_mutate_patterns = ["log\\\\.debug"]\n'
+            'only_mutate = ["old.py"]\ntests_dir = ["all"]\n\n[tool.other]\nx = 1\n',
+        )
+        tool = tomllib.loads(text)["tool"]
+        self.assertEqual(tool["mutmut"]["also_copy"], ["fixtures"])
+        self.assertEqual(tool["mutmut"]["do_not_mutate_patterns"], ["log\\.debug"])
+        self.assertEqual(tool["mutmut"]["only_mutate"], ["a.py"])
+        self.assertNotIn("tests_dir", tool["mutmut"])
+        self.assertEqual(tool["other"], {"x": 1})
+
+    def test_python_runner_keeps_mutmut_settings_in_setup_cfg(self) -> None:
+        parser = configparser.ConfigParser()
+        parser.read_string(
+            self.run_python_runner_with_config(
+                "setup.cfg",
+                "[mutmut]\nalso_copy =\n    fixtures\nonly_mutate = old.py\ntests_dir = all\n\n[other]\nx = 1\n",
+            )
+        )
+        self.assertEqual(parser["mutmut"]["also_copy"].strip(), "fixtures")
+        self.assertEqual(parser["mutmut"]["only_mutate"], "a.py")
+        self.assertNotIn("tests_dir", parser["mutmut"])
+        self.assertEqual(parser["other"]["x"], "1")
 
     def test_runner_safety_guards(self) -> None:
         with tempfile.TemporaryDirectory(prefix="mutation-guard-") as tmp:

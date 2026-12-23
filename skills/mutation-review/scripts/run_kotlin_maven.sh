@@ -54,11 +54,16 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-# Reject Maven flags that could redirect the build outside the scratch copy.
+# Allow only Maven arguments that cannot redirect the build or add goals.
+# Profiles can still skip tests, so the baseline checks that tests ran.
 for arg in ${EXTRA_MVN_ARGS[@]+"${EXTRA_MVN_ARGS[@]}"}; do
     case "$arg" in
-        -f|--file|-f=*|--file=*|-C|-s|--settings|-s=*|--settings=*|-gs|--global-settings|-gs=*|--global-settings=*|-Dmaven.multiModuleProjectDirectory=*|-Dproject.basedir=*)
-            echo "ERROR: refusing Maven option that can redirect build outside scratch: $arg" >&2
+        -o|--offline|-q|--quiet|-B|--batch-mode|-e|--errors|-X|--debug) ;;
+        -P?*) ;;
+        -Dmaven.repo.local=*|-Dspring.profiles.active=*|-Duser.timezone=*|-Drevision=*|-Dsha1=*|-Dchangelist=*) ;;
+        *)
+            echo "ERROR: refusing Maven option outside the allowlist: $arg" >&2
+            echo "Allowed: -o -q -B -e -X -P<profile> and -D for maven.repo.local, spring.profiles.active, user.timezone, revision, sha1, changelist" >&2
             exit 2
             ;;
     esac
@@ -99,6 +104,19 @@ exec python3 -B "${SNAPSHOT_HELPER}" run --timeout "${TIMEOUT_SECONDS}" "${SOURC
             "-Dtest=${TARGET_TESTS}" \
             "$@" \
             test
+        # A profile or the pom itself can skip tests while Maven still exits 0.
+        python3 - <<'"'"'PY'"'"'
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+executed = 0
+for report in Path(".").rglob("surefire-reports/TEST-*.xml"):
+    suite = ET.parse(report).getroot()
+    executed += int(suite.get("tests", 0)) - int(suite.get("skipped", 0))
+if executed <= 0:
+    raise SystemExit("ERROR: baseline ran no tests (no executed tests in surefire-reports)")
+print(f"baseline_tests_executed={executed}")
+PY
         b1=$(python3 -c "import time; print(time.monotonic())")
         python3 -c "print(f\"baseline_mvn_s={float(${b1}) - float(${b0}):.2f}\")"
 
